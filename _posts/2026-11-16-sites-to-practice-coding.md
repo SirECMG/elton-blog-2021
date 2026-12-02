@@ -28,14 +28,13 @@ tags: [ competitive-programming ]
 # Process
 1. Practice Coding on Paper / or Blank Text Editor
 
-    a. Don't start coding until you can explain all aspects in English
+    - a. Don't start coding until you can explain all aspects in English
 
 2. Majority of the time Think of Algorithm
 
 3. Try Practicing Implementing Quickly w/o needing to Debug (debugging takes 15-45 minute time)
-
-    a. that means knowing the language
-    b. focus on correct invariants
+    - a. that means knowing the language
+    - b. focus on correct invariants
 
 
 # Books
