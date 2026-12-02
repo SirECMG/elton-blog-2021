@@ -41,7 +41,7 @@ It never ends up well. From past experience either you get stuck or get more con
 1. Input
 2. Output
 3. What potential problem you will need to solve
-4. How can you transform the input or introduce state to derive the output.
+4. How can you transform the input or introduce state to derive the output
 5. What patterns do you recognize
 6. the constraints and invariances
 
