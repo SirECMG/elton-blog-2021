@@ -33,7 +33,8 @@ It never ends up well. From past experience either you get stuck or get more con
 - Work on simple examples
     - work on examples of one constraint and tie in others once you fully understand
 - Learn asserts
-- Working on understanding the problem is more beneficial than implementing
+
+**Working on understanding the problem is more beneficial than implementing**
 
 ## Explain Every Aspect in English
 
