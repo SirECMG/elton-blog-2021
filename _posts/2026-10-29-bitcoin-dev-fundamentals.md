@@ -19,6 +19,13 @@ You are wanting to be a well rounded bitcoin developer (or general low-level dev
 - [cryptopals](https://cryptopals.com/)
 - [cryptohack](https://cryptohack.org/login/)
 
+## cryptography advanced
+- [MysteryTwister](https://mysterytwister.org/)
+
+## cybersecurity
+- [TryHackMe](https://tryhackme.com/challenges)
+- [OverTheWire](https://overthewire.org)
+
 ## operating systems
 - [ostep](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 
@@ -28,6 +35,9 @@ You are wanting to be a well rounded bitcoin developer (or general low-level dev
 - [beej's](https://beej.us/guide/)
 - [beej's guide to network programming](https://beej.us/guide/bgnet/html/split/)
 - [beej's guide to IPC](https://beej.us/guide/bgipc/html/)
+
+## bitcoin 
+- [Saving Satoshi](https://savingsatoshi.com/)
 
 # Books to Go Over
 
