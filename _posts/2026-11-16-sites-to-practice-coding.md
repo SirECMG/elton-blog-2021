@@ -15,6 +15,14 @@ tags: [ competitive-programming ]
 - [UVa](https://onlinejudge.org/index.php?option=com_onlinejudge&Itemid=8)
 - [USA Computing Olympiad](https://usaco.org/index.php?page=resources)
 - [Sphere Online Judge](https://www.spoj.com/problems/classical/)
+- [AdventOfCode](https://adventofcode.com/)
+- [CSES](https://cses.fi/problemset/)
+
+# Resources for Studying
+- [cp guide](/assets/books/cpbook.pdf)
+- [daniel zingaro reference](/assets/books/start_competitive_programming.pdf)
+- [darren yao reference](/assets/books/darrenyaocpp.pdf)
+- [usaco guides](https://usaco.guide/gold)
 
 
 # Process
