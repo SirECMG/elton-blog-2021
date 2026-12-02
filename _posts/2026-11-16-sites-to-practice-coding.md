@@ -18,7 +18,7 @@ tags: [ competitive-programming ]
 - [AdventOfCode](https://adventofcode.com/)
 - [CSES](https://cses.fi/problemset/)
 
-# Resources for Studying
+# Resources
 - [cp guide](/assets/books/cpbook.pdf)
 - [daniel zingaro reference](/assets/books/start_competitive_programming.pdf)
 - [darren yao reference](/assets/books/darrenyaocpp.pdf)
