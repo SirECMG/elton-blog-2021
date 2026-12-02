@@ -6,7 +6,6 @@ date:   2026-11-06 01:08:00 +0800
 tags: [ competitive-programming ]
 ---
 
-
 # Strategies for Problem Solving
 
 The following tips are a reminder to myself for a framework for better tackling problems solving (with a focus on coding problems), but can be applied to general problems.
@@ -16,15 +15,25 @@ The following tips are a reminder to myself for a framework for better tackling 
 
 It never ends up well. From past experience either you get stuck or get more confused or you don't end up solvin the problem and need to ask for help or look up the solution.
 
-## Understand the problem
+## Understand
 
-What is the problem asking? Before reading anything try to identify and locate what it is asking and maybe galnce at the output and input.
+- What is the problem asking?
+- Glance at the output and input to help paint some of the picture while reading (it saves time).
 
-## Read the paragraph and take notes on important details
+## Take notes
 
-## Try to identify the constraints (this can help you solve the problem and prevent bugs)
+- Notes should be concise
+- Draw diagram
 
-This probably the most important and most likely where bugs are introduced. We will need to practice the skill of finding the constrainst and invariants and possibly using asserts in our code to help prevent bugs.
+## Observations
+- Identify the constraints(Important)
+    - This probably the most important and most likely where bugs are introduced
+    - We will need to practice the skill of finding the constraints and invariants
+- Observe patterns
+- Work on simple examples
+    - work on examples of one constraint and tie in others once you fully understand
+- Learn asserts
+- Working on understanding the problem is more beneficial than implementing
 
 ## Explain Every Aspect in English
 
@@ -32,16 +41,15 @@ This probably the most important and most likely where bugs are introduced. We w
 2. Output
 3. What potential problem you will need to solve
 4. How can you transform the input or introduce state to derive the output.
-5. the constraints and invariances
+5. What patterns do you recognize
+6. the constraints and invariances
 
-## Try to solve the problem in Plain English (and all the subproblems) before any coding
+**Solve the problem in plain english and all the subproblems before any coding**
 
-This will provide clarity and help identify key pieces like if you need to introduce data structures to help solve the problem.
+## TodoList
 
-
-## Try to come up with a todo list
-
-To make things easier to code and focused. Identifiy where you are mutating or transforming to make debugging easier
+- To make things easier to code and optimize your time
+- Identifiy where you are mutating or transforming to make debugging easier
 
 
 
@@ -122,62 +130,4 @@ definition: writing an original program that performs a particular set of tasks 
 ### Experiement
 
 ### Don't Get Frustrated
-
-### Exercises
-
-
-
-## The Fox, the Goose, and the Corn
-
-Problem: How to cross the river?
-
-A farmer with a fox, a goose and a sack of corn needs to cross a river. The farmer has a rowboat, but there is room for only the farmer and one of his three items. Unfortunately, both the fox and the goose are hungry. The fox cannot be left alone with the goose, or the fox will eat the goose. Likewise, the goose cannot be left alone with the sack of corn, or the goose will eat the corn. How does the farmer get everything across the river?
-
-
-Trying to Solve It:
-
-Actors: 
-Farmer
-Fox
-Goose
-Sack
-
-Fox can't be with Goose
-Goose can't be with the corn
-Farmer only can accomodate 1
-
-which item can be left alone?
-Fox and Corn
-
-take goose over
-
-
-pass 1.
-
-C & F         G
-
-farmer comes back
-
-pass 2.
-
-goose is on other side and again fox and corn be left alone with each other so bring corn over
-
-take back goose
-
-
-F             C
-G
-
-pass 3.
-
-take fox to corn. and come back for goose
-
-G              C & F
-
-
-pass 4.
-
-                C & F & G
-
-
 
