@@ -139,14 +139,14 @@
     /* Each tab displays one manageable group of resume fields. */
     .tabs {
       display: flex;
-      overflow-x: auto;
+      flex-wrap: wrap;
       border-bottom: 1px solid var(--ui-border);
       padding: 0 17px;
       scrollbar-width: thin;
     }
     .tab {
-      flex: 1 0 auto;
-      padding: 14px 8px 12px;
+      flex: 0 0 25%;
+      padding: 12px 4px 10px;
       border: 0;
       border-bottom: 3px solid transparent;
       background: transparent;
@@ -204,6 +204,14 @@
       gap: 9px;
       margin-bottom: 14px;
     }
+    .website-heading { flex: 1; }
+    .website-label {
+      width: 100%; min-width: 0; padding: 5px 4px;
+      border: 1px solid transparent; border-radius: 5px;
+      background: transparent; color: #243653; font-size: 12px; font-weight: 700;
+    }
+    .website-label:hover, .website-label:focus { border-color: #d8e0eb; background: #fff; }
+    .website-label::placeholder { color: #8090a3; }
     .entry-heading strong { font-size: 12px; color: #243653; }
     .entry-heading-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .drag-handle {
@@ -518,6 +526,20 @@
     .resume .cv-dates { flex-shrink: 0; font-style: italic; white-space: normal; text-align: right; }
     .resume .cv-education-school, .resume .cv-experience-company { margin-top: 3px; }
     .resume .cv-languages { margin-left: 5mm; }
+    .resume .cv-interests { margin: 0; padding-left: 12mm; }
+    .resume .cv-interests li { padding-left: 1px; margin-bottom: calc(5px * var(--cv-spacing)); break-inside: avoid; }
+    .resume .cv-interests li:last-child { margin-bottom: 0; }
+    /* Keep optional URLs on their own line, aligned with the bullet text.
+       Long URLs may wrap rather than force the A4 page to shrink horizontally. */
+    .resume .cv-additional-link {
+      display: block;
+      width: fit-content;
+      max-width: 100%;
+      margin-top: 2px;
+      font-size: .92em;
+      overflow-wrap: anywhere;
+    }
+    .resume .cv-additional-inline-link { overflow-wrap: anywhere; }
 
     /* Fine-tune the reference's deliberate whitespace between sections. */
     .resume .cv-section--technical-skills { margin-top: 18px; }
@@ -638,14 +660,15 @@
       <div class="editor-intro">
         <div class="eyebrow">Build your own resume</div>
         <h2>Make it yours.</h2>
-        <p>Based on your uploaded PDF design. Every change appears on the A4 page instantly.</p>
+        <p>Start with your core details, then add optional sections. Use Arrange and Layout to finish. Every change appears in the preview instantly.</p>
       </div>
       <nav class="tabs" aria-label="Edit resume sections">
         <button type="button" class="tab active" data-tab="personal">Personal</button>
         <button type="button" class="tab" data-tab="skills">Skills</button>
         <button type="button" class="tab" data-tab="experience">Experience</button>
+        <button type="button" class="tab" data-tab="education">Education</button>
         <button type="button" class="tab" data-tab="projects">Projects</button>
-        <button type="button" class="tab" data-tab="extras">More</button>
+        <button type="button" class="tab" data-tab="extras">Additional</button>
         <button type="button" class="tab" data-tab="arrange">Arrange</button>
         <button type="button" class="tab" data-tab="layout">Layout</button>
       </nav>
@@ -715,6 +738,16 @@
     (function () {
       "use strict";
 
+      /* MAINTAINER MAP
+         Configuration / schema → state & DOM → persistence / utilities →
+         editor field builders → editor tabs → resume section renderers →
+         page fitting → editor interactions → import/export & lifecycle → initialize.
+
+         Data flow: user event → mutate state.resumeData → saveData / renderResume.
+         Structural edits also call renderEditor; normal typing does not, so the
+         active input retains its focus and caret. Keep the storage key and JSON
+         property names stable for existing backups. No external dependencies. */
+
       // Changing this key creates a separate locally saved version of the app.
       const STORAGE_KEY = "reference_matched_a4_resume_v1";
 
@@ -726,12 +759,12 @@
           email: "eltonmurillo@proton.me",
           phone: "+4153120534",
           location: "San Francisco",
-          linkedinLabel: "LinkedIn",
-          linkedinUrl: "https://www.linkedin.com/in/eltonmurillo/",
-          githubLabel: "GitHub",
-          githubUrl: "https://github.com/sirecmg",
           objective: "Looking to contribute skills and experience to further advancing bitcoin while gaining experience."
         },
+        websites: [
+          { label: "LinkedIn", url: "https://www.linkedin.com/in/eltonmurillo/" },
+          { label: "GitHub", url: "https://github.com/sirecmg" }
+        ],
         skills: [
           { label: "Programming Languages", value: "JavaScript, C, C++, Python" },
           { label: "Database Systems", value: "MongoDB" },
@@ -757,6 +790,7 @@
         ],
         // Empty work experience remains hidden until the user adds content.
         experience: [],
+        interests: [],
         awards: [
           { text: "Solved 800+ Problems in different Online Judges" },
           { text: "One-Star coder at Codechef (Max Rating - 1309)" },
@@ -779,32 +813,151 @@
         languages: "English (Professional Proficiency) | Spanish (Intermediate)",
         layout: { fontSize: "10.8", spacing: "1", topMargin: "4" },
         arrangement: {
-          sections: ["personal", "objective", "skills", "experience", "projects", "awards", "education", "languages"],
+          sections: ["personal", "objective", "skills", "experience", "projects", "awards", "interests", "education", "languages"],
           fields: {
-            personal: ["name", "title", "email", "phone", "location", "linkedin", "github"],
+            personal: ["name", "title", "email", "phone", "location", "websites"],
             skills: ["label", "value"],
             experience: ["role", "dates", "company", "bullets"],
             projects: ["name", "stack", "github", "live", "bullets"],
+            interests: ["label", "description", "url"],
             awardLinks: ["label", "url"],
             education: ["degree", "dates", "school"]
           }
         }
       };
 
-      // Keep a deep independent copy so resetting cannot mutate DEFAULT_DATA.
+      // Shared list schema: used by normalization and the Add buttons.
+      const LIST_FIELDS = {
+        websites: ["label", "url"],
+        skills: ["label", "value"],
+        projects: ["name", "stack", "github", "live", "bullets"],
+        experience: ["role", "company", "dates", "bullets"],
+        interests: ["label", "description", "url"],
+        awards: ["text"],
+        awardLinks: ["label", "url"],
+        education: ["degree", "school", "dates"]
+      };
+
+      const INTEREST_EXAMPLES = [
+        { label: "Competitive Programming", description: "Algorithmic problem-solving, data structures, and computational complexity.", url: "" },
+        { label: "Erlang/OTP Ecosystem", description: "Exploring open-source contribution opportunities in concurrent, distributed, and fault-tolerant systems.", url: "" },
+        { label: "Bitcoin Ecosystem", description: "Pursuing open-source contribution opportunities within the Bitcoin ecosystem, with an interest in decentralized systems and protocol development.", url: "" }
+      ];
+
+      // Additional sections use one schema, regardless of their heading or template.
+      // Stable IDs are shared with arrangement.sections so renaming never changes order.
+      const ADDITIONAL_TEMPLATES = {
+        custom: { title: "", format: "bullets" },
+        interests: { title: "Open Source & Technical Interests", format: "bullets" },
+        awards: { title: "Awards and Achievements", format: "bullets" },
+        languages: { title: "Languages", format: "inline" },
+        profiles: { title: "Profile Links", format: "bullets" },
+        certifications: { title: "Certifications", format: "bullets" },
+        volunteering: { title: "Volunteer Experience", format: "bullets" }
+      };
+      const ADDITIONAL_ITEM_FIELDS = ["label", "description", "url"];
+
+      function newAdditionalItem() {
+        return { label: "", description: "", url: "" };
+      }
+
+      function normalizeAdditionalSections(clean, source) {
+        const oldOrder = clean.arrangement.sections;
+        const core = ["personal", "objective", "skills", "experience", "projects", "education"];
+        const string = value => typeof value === "string" ? value : "";
+        const normalizeItem = item => Object.fromEntries(ADDITIONAL_ITEM_FIELDS.map(key => [key, string(item?.[key])]));
+        if (Array.isArray(source.additionalSections)) {
+          const used = new Set();
+          clean.additionalSections = source.additionalSections.filter(section => section && typeof section === "object").map(section => {
+            let id = string(section.id);
+            if (!/^additional-[a-zA-Z0-9_-]+$/.test(id) || used.has(id)) {
+              let n = 1;
+              while (used.has(`additional-${n}`) || source.additionalSections.some(item => item?.id === `additional-${n}`)) n++;
+              id = `additional-${n}`;
+            }
+            used.add(id);
+            return { id, title: string(section.title), format: section.format === "inline" ? "inline" : "bullets", items: Array.isArray(section.items) ? section.items.map(normalizeItem) : [] };
+          });
+          const allowed = [...core, ...clean.additionalSections.map(section => section.id)];
+          const saved = Array.isArray(source.arrangement?.sections) ? source.arrangement.sections : [];
+          clean.arrangement.sections = [...new Set([...saved.filter(id => allowed.includes(id)), ...allowed])];
+        } else {
+          // Upgrade old backups once; keep the old relative positions and all text/URLs.
+          const groups = {
+            interests: clean.interests.map(normalizeItem),
+            awards: [...clean.awards.map(item => ({ ...newAdditionalItem(), description: item.text })), ...clean.awardLinks.map(normalizeItem)],
+            languages: clean.languages.trim() ? [{ ...newAdditionalItem(), description: clean.languages }] : []
+          };
+          clean.additionalSections = Object.entries(groups).map(([key, items]) => ({ id: `additional-${key}`, ...ADDITIONAL_TEMPLATES[key], items }));
+          clean.arrangement.sections = oldOrder.map(id => Object.hasOwn(groups, id) ? `additional-${id}` : id);
+        }
+        // Legacy keys are intentionally not written back: no parallel mutable models.
+        for (const key of ["interests", "awards", "awardLinks", "languages"]) {
+          delete clean[key];
+          delete clean.arrangement.fields[key];
+        }
+      }
+
+      function additionalById(id) {
+        return state.resumeData.additionalSections.find(section => section.id === id);
+      }
+
+      function addAdditionalSection(templateKey) {
+        const template = ADDITIONAL_TEMPLATES[templateKey] || ADDITIONAL_TEMPLATES.custom;
+        let number = 1;
+        while (additionalById(`additional-${number}`)) number++;
+        const id = `additional-${number}`;
+        state.resumeData.additionalSections.push({ id, ...template, items: [newAdditionalItem()] });
+        state.resumeData.arrangement.sections.push(id);
+      }
+
+      /* 09. Runtime state and DOM references
+         All long-lived mutable state lives here. Only resumeData is persisted;
+         tab selection, toast timer and drag state are transient UI concerns.
+         Renderers read state; event handlers mutate it and refresh the UI. */
+      const state = {
+        resumeData: readStoredData(),
+        activeTab: "personal",
+        toastTimer: undefined,
+        draggedItem: null,
+        dropAfter: false
+      };
+
+      // Cache stable DOM nodes once; dynamically generated fields use delegation.
+      const dom = {
+        editorFields: document.getElementById("editorFields"),
+        editorScroller: document.getElementById("editorScroller"),
+        resumeDocument: document.getElementById("resumeDocument"),
+        a4Sheet: document.getElementById("a4Sheet"),
+        pageSizeHolder: document.getElementById("pageSizeHolder"),
+        previewScroll: document.getElementById("previewScroll"),
+        fitStatus: document.getElementById("fitStatus"),
+        importInput: document.getElementById("importInput"),
+        importDialog: document.getElementById("importDialog"),
+        importJsonText: document.getElementById("importJsonText"),
+        importError: document.getElementById("importError"),
+        saveStatus: document.getElementById("saveStatus"),
+        toast: document.getElementById("toast"),
+        exportButton: document.getElementById("exportButton"),
+        importButton: document.getElementById("importButton"),
+        chooseImportFile: document.getElementById("chooseImportFile"),
+        closeImportDialog: document.getElementById("closeImportDialog"),
+        cancelImportDialog: document.getElementById("cancelImportDialog"),
+        importJsonButton: document.getElementById("importJsonButton"),
+        resetButton: document.getElementById("resetButton"),
+        printButton: document.getElementById("printButton"),
+      };
+
+      /* 10. Data normalization, migration, persistence and utilities */
+      // JSON cloning is sufficient: the persisted model contains only JSON values.
       function clone(object) {
         return JSON.parse(JSON.stringify(object));
       }
 
-      /* =================================================================
-         09. APPLICATION STATE AND SMALL SAFETY UTILITIES
-         All browser storage and user-generated text stays on this device.
-         ================================================================= */
-
       // Validate the shape of imported/stored data, preserving sane defaults.
       function normalizeData(value) {
         const clean = clone(DEFAULT_DATA);
-        if (!value || typeof value !== "object" || Array.isArray(value)) return clean;
+        if (!value || typeof value !== "object" || Array.isArray(value)) value = DEFAULT_DATA;
 
         // Copy only known, string-valued fields into the personal section.
         if (value.personal && typeof value.personal === "object") {
@@ -816,18 +969,29 @@
           }
         }
 
+        // Migrate legacy fixed links unless a new website list is present.
+        // An explicitly empty list stays empty.
+        if (!Array.isArray(value.websites) && value.personal) {
+          const old = value.personal;
+          const oldOrder = value.arrangement?.fields?.personal;
+          const keys = ["linkedin", "github"];
+          if (Array.isArray(oldOrder)) keys.sort((a, b) => {
+            const rank = key => oldOrder.includes(key) ? oldOrder.indexOf(key) : 999;
+            return rank(a) - rank(b);
+          });
+          clean.websites = keys.map(key => {
+            const fallback = DEFAULT_DATA.websites[key === "linkedin" ? 0 : 1];
+            return {
+              label: typeof old[key + "Label"] === "string" ? old[key + "Label"] : fallback.label,
+              url: typeof old[key + "Url"] === "string" ? old[key + "Url"] : fallback.url
+            };
+          }).filter(link => link.label.trim() || link.url.trim());
+        }
+
         // Arrays must be arrays of plain objects; never trust JSON types blindly.
-        const listFields = {
-          skills: ["label", "value"],
-          projects: ["name", "stack", "github", "live", "bullets"],
-          experience: ["role", "company", "dates", "bullets"],
-          awards: ["text"],
-          awardLinks: ["label", "url"],
-          education: ["degree", "school", "dates"]
-        };
-        for (const [listName, keys] of Object.entries(listFields)) {
+        for (const [listName, keys] of Object.entries(LIST_FIELDS)) {
           if (!Array.isArray(value[listName])) continue;
-          clean[listName] = value[listName].slice(0, 100).map(entry => {
+          clean[listName] = (listName === "websites" ? value[listName] : value[listName].slice(0, 100)).map(entry => {
             const safeEntry = {};
             for (const key of keys) {
               safeEntry[key] = entry && typeof entry[key] === "string" ? entry[key] : "";
@@ -859,15 +1023,26 @@
           return [...valid, ...defaults.filter(key => !valid.includes(key))];
         };
         clean.arrangement.sections = mergeOrder(arrangement.sections, clean.arrangement.sections);
+        // Insert the new section before Education in older backups, without changing their existing order.
+        if (Array.isArray(arrangement.sections) && !arrangement.sections.includes("interests")) {
+          const order = clean.arrangement.sections;
+          order.splice(order.indexOf("interests"), 1);
+          order.splice(order.indexOf("education"), 0, "interests");
+        }
         const savedFields = arrangement.fields || {};
         for (const [group, defaults] of Object.entries(clean.arrangement.fields)) {
-          clean.arrangement.fields[group] = mergeOrder(savedFields[group], defaults);
+          let candidate = savedFields[group];
+          if (group === "personal" && Array.isArray(candidate)) {
+            candidate = candidate.map(key => ["linkedin", "github"].includes(key) ? "websites" : key);
+          }
+          clean.arrangement.fields[group] = mergeOrder(candidate, defaults);
           if (!Array.isArray(clean[group])) continue;
           clean[group].forEach((entry, index) => {
             const savedEntry = Array.isArray(value[group]) ? value[group][index] : null;
             entry._fieldOrder = mergeOrder(savedEntry && savedEntry._fieldOrder, defaults);
           });
         }
+        normalizeAdditionalSections(clean, value);
         return clean;
       }
 
@@ -875,25 +1050,11 @@
       function readStoredData() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
-          return raw ? normalizeData(JSON.parse(raw)) : clone(DEFAULT_DATA);
+          return normalizeData(raw ? JSON.parse(raw) : DEFAULT_DATA);
         } catch (error) {
-          return clone(DEFAULT_DATA);
+          return normalizeData(DEFAULT_DATA);
         }
       }
-
-      // State is one plain JavaScript object; nothing external is needed.
-      let data = readStoredData();
-      let activeTab = "personal";
-      let toastTimer;
-
-      // Cached nodes keep rendering functions short and understandable.
-      const editorFields = document.getElementById("editorFields");
-      const editorScroller = document.getElementById("editorScroller");
-      const resumeDocument = document.getElementById("resumeDocument");
-      const a4Sheet = document.getElementById("a4Sheet");
-      const pageSizeHolder = document.getElementById("pageSizeHolder");
-      const previewScroll = document.getElementById("previewScroll");
-      const fitStatus = document.getElementById("fitStatus");
 
       // HTML-escape form values; template strings are never allowed to run HTML.
       function escapeHTML(value) {
@@ -902,11 +1063,17 @@
         })[character]);
       }
 
-      // A URL must use http(s) to be a clickable, safe external link.
+      // Normalize pasted web addresses consistently across every resume section.
+      // Bare domains are accepted; explicit non-web schemes remain blocked.
       function safeWebUrl(value) {
+        const raw = String(value ?? "").trim();
+        if (!raw || /\s/.test(raw)) return "";
+        const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw);
+        const candidate = hasScheme ? raw : `https://${raw}`;
         try {
-          const parsed = new URL(String(value).trim());
-          return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
+          const parsed = new URL(candidate);
+          return (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+            parsed.hostname && (hasScheme || parsed.hostname.includes(".")) ? parsed.href : "";
         } catch (error) {
           return "";
         }
@@ -914,9 +1081,9 @@
 
       // Autosave takes place after every change; the app is still fully offline.
       function saveData() {
-        const label = document.getElementById("saveStatus");
+        const label = dom.saveStatus;
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.resumeData));
           label.textContent = "Saved on this device";
         } catch (error) {
           label.textContent = "Browser storage unavailable";
@@ -925,15 +1092,15 @@
 
       // A small temporary on-screen confirmation; it never appears in print.
       function showToast(message) {
-        const node = document.getElementById("toast");
+        const node = dom.toast;
         node.textContent = message;
         node.classList.add("visible");
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => node.classList.remove("visible"), 2700);
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => node.classList.remove("visible"), 2700);
       }
 
       /* =================================================================
-         10. REUSABLE EDITOR FIELD BUILDERS
+         11. REUSABLE EDITOR FIELD BUILDERS
          Fields, repeated entries, and output sections expose native drag
          handles. Their saved order is reused when building the resume.
          ================================================================= */
@@ -1002,7 +1169,7 @@
 
       function orderedFields(group, entry = null) {
         if (entry && Array.isArray(entry._fieldOrder)) return entry._fieldOrder;
-        return data.arrangement.fields[group] || [];
+        return state.resumeData.arrangement.fields[group] || [];
       }
 
       function renderOrderedFields(group, renderers, entry = null) {
@@ -1010,25 +1177,28 @@
       }
 
       /* =================================================================
-         11. EDITABLE CONTENT, ARRANGEMENT, AND LAYOUT TABS
+         12. EDITABLE CONTENT, ARRANGEMENT, AND LAYOUT TABS
          ================================================================= */
 
       function personalTab() {
-        const p = data.personal;
+        const p = state.resumeData.personal;
         const renderers = {
           name: () => field("Full name", "personal", "name", p.name, { placeholder: "Your full name", orderGroup: "personal" }),
           title: () => field("Professional title", "personal", "title", p.title, { placeholder: "e.g. Frontend Web Developer", orderGroup: "personal" }),
           email: () => field("Email address", "personal", "email", p.email, { orderGroup: "personal" }),
           phone: () => field("Phone number", "personal", "phone", p.phone, { orderGroup: "personal" }),
           location: () => field("Location", "personal", "location", p.location, { orderGroup: "personal" }),
-          linkedin: () => groupedFields("LinkedIn link", "personal", "linkedin", `<div class="field-grid">
-            ${field("Link label", "personal", "linkedinLabel", p.linkedinLabel, { reorder: false })}
-            ${field("Link URL", "personal", "linkedinUrl", p.linkedinUrl, { reorder: false })}
-          </div>`),
-          github: () => groupedFields("GitHub link", "personal", "github", `<div class="field-grid">
-            ${field("Link label", "personal", "githubLabel", p.githubLabel, { reorder: false })}
-            ${field("Link URL", "personal", "githubUrl", p.githubUrl, { reorder: false })}
-          </div>`)
+          websites: () => groupedFields("Websites", "personal", "websites",
+            state.resumeData.websites.map((link, index) => `<section class="entry-card reorderable-item" ${reorderAttributes("entry", "entries:websites", index, "websites")}>
+              <div class="entry-heading">
+                <div class="entry-heading-main website-heading">
+                  ${dragHandle("website")}
+                  <input class="website-label" type="text" data-list="websites" data-index="${index}" data-field="label" id="website-label-${index}" aria-label="Website heading (editable)" placeholder="Website name" value="${escapeHTML(link.label)}">
+                </div>
+                <button type="button" class="button small danger" data-remove="websites" data-index="${index}" aria-label="Remove website ${index + 1}">Remove</button>
+              </div>
+              <div class="field"><input type="text" inputmode="url" aria-label="Website URL" data-list="websites" data-index="${index}" data-field="url" value="${escapeHTML(link.url)}" placeholder="https://example.com"></div>
+            </section>`).join("") + addButton("websites", "Add website"))
         };
         return editorHeading("Personal details", "Drag the handles to change the order used in the resume header.") +
           `<p class="drag-help">Contact fields can be rearranged independently. A link label and its URL move together because they form one output link.</p>` +
@@ -1042,7 +1212,7 @@
 
       function skillsTab() {
         let html = editorHeading("Technical skills", "Drag cards to reorder skill rows; drag fields inside a card to change their output order.");
-        data.skills.forEach((skill, index) => {
+        state.resumeData.skills.forEach((skill, index) => {
           const renderers = {
             label: () => listField("Category label", "skills", index, "label", skill.label),
             value: () => listField("Skills", "skills", index, "value", skill.value)
@@ -1054,7 +1224,7 @@
 
       function experienceTab() {
         let html = editorHeading("Work experience", "Drag roles and their individual fields into the order you want printed.");
-        data.experience.forEach((job, index) => {
+        state.resumeData.experience.forEach((job, index) => {
           const renderers = {
             role: () => listField("Role / position", "experience", index, "role", job.role),
             company: () => listField("Company", "experience", index, "company", job.company),
@@ -1070,7 +1240,7 @@
 
       function projectsTab() {
         let html = editorHeading("Projects", "Drag projects and their individual fields into the order you want printed.");
-        data.projects.forEach((project, index) => {
+        state.resumeData.projects.forEach((project, index) => {
           const renderers = {
             name: () => listField("Project name", "projects", index, "name", project.name),
             stack: () => listField("Technology stack", "projects", index, "stack", project.stack),
@@ -1085,26 +1255,39 @@
         return html + addButton("projects", "Add project");
       }
 
+      // Both Additional and Arrange use the same section IDs and reorder handler.
       function extrasTab() {
-        let html = editorHeading("More sections", "Drag entries within awards, profile links, and education to reorder their output.");
-        html += `<h4 class="subheading">Awards and achievements</h4>`;
-        data.awards.forEach((award, index) => {
-          html += entryCard("awards", index, `Achievement ${index + 1}`,
-            listField("Description", "awards", index, "text", award.text));
-        });
-        html += addButton("awards", "Add achievement");
+        const sections = state.resumeData.arrangement.sections.map(additionalById).filter(Boolean);
+        const input = (section, key, value, label, index = null) => {
+          const attrs = `data-additional-id="${escapeHTML(section.id)}" data-additional-field="${key}"${index === null ? "" : ` data-item-index="${index}"`}`;
+          const control = key === "description"
+            ? `<textarea ${attrs} rows="2" placeholder="Description or accomplishment">${escapeHTML(value)}</textarea>`
+            : `<input ${attrs} value="${escapeHTML(value)}" placeholder="${escapeHTML(key === "title" ? "e.g. Certifications" : key === "url" ? "https://example.com" : "Optional label")}">`;
+          return `<label class="field"><span class="field-label">${label}</span>${control}</label>`;
+        };
+        let html = editorHeading("Additional sections", "Create any section, choose a template, and drag sections or entries to reorder them. Empty sections do not print.");
+        html += `<label class="field"><span class="field-label">Section template</span><select id="additionalTemplate">${Object.entries(ADDITIONAL_TEMPLATES).map(([key, template]) => `<option value="${key}">${escapeHTML(template.title || "Custom section")}</option>`).join("")}</select></label><button type="button" class="add-button" data-add-additional>+ Add section</button>`;
+        for (const section of sections) {
+          const id = escapeHTML(section.id);
+          html += `<section class="entry-card reorderable-item" ${reorderAttributes("section", "sections", section.id, "sections")}>
+            <div class="entry-heading"><div class="entry-heading-main">${dragHandle(section.title || "Custom section")}<strong>${escapeHTML(section.title || "Custom section")}</strong></div><button type="button" class="button small danger" data-delete-additional="${id}">Remove section</button></div>
+            ${input(section, "title", section.title, "Section heading")}
+            <label class="field"><span class="field-label">Display style</span><select data-additional-id="${id}" data-additional-field="format"><option value="bullets" ${section.format === "bullets" ? "selected" : ""}>Bullet list</option><option value="inline" ${section.format === "inline" ? "selected" : ""}>Inline text</option></select></label>`;
+          section.items.forEach((item, index) => {
+            html += `<div class="entry-card reorderable-item" ${reorderAttributes("additional-entry", `additional-items:${section.id}`, index, section.id)}>
+              <div class="entry-heading"><div class="entry-heading-main">${dragHandle(`Entry ${index+1}`)}<strong>Entry ${index+1}</strong></div><button type="button" class="button small danger" data-delete-additional-item="${id}" data-index="${index}">Remove</button></div>
+              ${input(section, "label", item.label, "Label (optional)", index)}${input(section, "description", item.description, "Description", index)}${input(section, "url", item.url, "Link (optional)", index)}</div>`;
+          });
+          html += `<button type="button" class="add-button" data-add-additional-item="${id}">+ Add entry</button>`;
+          if (section.id === "additional-interests" || section.title === ADDITIONAL_TEMPLATES.interests.title) html += `<button type="button" class="add-button" data-interest-examples="${id}">+ Add suggested interests</button>`;
+          html += `</section>`;
+        }
+        return html;
+      }
 
-        html += `<h4 class="subheading">Profile links in awards</h4>`;
-        data.awardLinks.forEach((link, index) => {
-          html += entryCard("awardLinks", index, `Link ${index + 1}`, `<div class="field-grid">
-            ${listField("Link label", "awardLinks", index, "label", link.label, { reorder: false })}
-            ${listField("Link URL", "awardLinks", index, "url", link.url, { reorder: false })}
-          </div>`);
-        });
-        html += addButton("awardLinks", "Add profile link");
-
-        html += `<h4 class="subheading">Education</h4>`;
-        data.education.forEach((school, index) => {
+      function educationTab() {
+        let html = editorHeading("Education", "Add degrees and qualifications. Drag entries to reorder them.");
+        state.resumeData.education.forEach((school, index) => {
           const renderers = {
             degree: () => listField("Degree / qualification", "education", index, "degree", school.degree),
             school: () => listField("School / university", "education", index, "school", school.school),
@@ -1113,10 +1296,6 @@
           html += entryCard("education", index, `Education ${index + 1}`, renderOrderedFields("education", renderers, school));
         });
         html += addButton("education", "Add education");
-        html += `<h4 class="subheading">Languages</h4>` +
-          field("Languages and proficiency", "root", "languages", data.languages, {
-            reorder: false, hint: "Move the complete Language section from the Arrange tab."
-          });
         return html;
       }
 
@@ -1124,11 +1303,11 @@
         const labels = {
           personal: "Personal header", objective: "Objective", skills: "Technical Skills",
           experience: "Work Experience", projects: "Projects", awards: "Awards and Achievements",
-          education: "Education", languages: "Language"
+          interests: "Open Source & Technical Interests", education: "Education", languages: "Language"
         };
-        const items = data.arrangement.sections.map(section =>
+        const items = state.resumeData.arrangement.sections.map(section =>
           `<div class="arrange-item reorderable-item" ${reorderAttributes("section", "sections", section, "sections")}>
-            <span>${escapeHTML(labels[section])}</span>${dragHandle(labels[section])}
+            <span>${escapeHTML(additionalById(section)?.title || labels[section] || "Custom section")}</span>${dragHandle(additionalById(section)?.title || labels[section] || "Custom section")}
           </div>`).join("");
         return editorHeading("Arrange resume", "Drag complete sections into any order. Changes appear in the A4 preview immediately.") +
           `<p class="drag-help">Use the other tabs to drag individual fields and entries. Linked labels and URLs move as one logical output item.</p>` +
@@ -1136,7 +1315,7 @@
       }
 
       function layoutTab() {
-        const current = data.layout;
+        const current = state.resumeData.layout;
         const selected = (actual, wanted) => actual === wanted ? " selected" : "";
         return editorHeading("A4 page layout", "The reference style is intentionally simple: black serif text, thin lines, blue links.") +
           `<label class="field"><span class="field-label">Resume font size</span>
@@ -1170,20 +1349,21 @@
           skills: skillsTab,
           experience: experienceTab,
           projects: projectsTab,
+          education: educationTab,
           extras: extrasTab,
           arrange: arrangeTab,
           layout: layoutTab
         };
-        editorFields.innerHTML = renderers[activeTab]();
+        dom.editorFields.innerHTML = renderers[state.activeTab]();
         document.querySelectorAll("[data-tab]").forEach(button => {
-          const active = button.dataset.tab === activeTab;
+          const active = button.dataset.tab === state.activeTab;
           button.classList.toggle("active", active);
           button.setAttribute("aria-selected", String(active));
         });
       }
 
       /* =================================================================
-         12. SAFE RESUME DOM BUILDERS
+         13. SAFE RESUME DOM BUILDERS
          Resume text is inserted with textContent, not innerHTML.
          This prevents input values from being interpreted as HTML code.
          ================================================================= */
@@ -1227,7 +1407,7 @@
         const suffix = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
         const section = element("section", `cv-section cv-section--${suffix}`);
         section.appendChild(element("h2", "cv-section-title", title));
-        resumeDocument.appendChild(section);
+        dom.resumeDocument.appendChild(section);
         return section;
       }
 
@@ -1241,226 +1421,238 @@
       }
 
       /* =================================================================
-         13. BUILD THE RESUME IN THE USER'S SAVED ARRANGEMENT
+         14. BUILD THE RESUME IN THE USER'S SAVED ARRANGEMENT
          ================================================================= */
-      function renderResume() {
-        resumeDocument.replaceChildren();
+      function renderPersonal() {
+        const p = state.resumeData.personal;
+        const order = orderedFields("personal");
+        const contactKeys = new Set(["email", "phone", "location"]);
+        const head = element("header", "cv-head");
+        let index = 0;
+        while (index < order.length) {
+          const key = order[index];
+          if (key === "name" && p.name.trim()) head.appendChild(element("h1", "cv-name", p.name));
+          else if (key === "title" && p.title.trim()) head.appendChild(element("p", "cv-job-title", p.title));
+          else if (contactKeys.has(key)) {
+            const items = [];
+            while (index < order.length && contactKeys.has(order[index])) {
+              const contact = order[index];
+              if (contact === "email" && p.email.trim()) {
+                const mail = element("a", "", p.email);
+                mail.href = `mailto:${encodeURIComponent(p.email.trim())}`;
+                items.push(mail);
+              } else if (contact === "phone" && p.phone.trim()) items.push(element("span", "", p.phone));
+              else if (contact === "location" && p.location.trim()) items.push(element("span", "", p.location));
+              index += 1;
+            }
+            if (items.length) {
+              const line = element("p", "cv-contact");
+              appendWithSeparators(line, items);
+              head.appendChild(line);
+            }
+            continue;
+          } else if (key === "websites") {
+            const items = state.resumeData.websites.flatMap(link => {
+              const raw = link.url.trim();
+              if (!raw) return [];
+              // Accept bare domains as well as explicit HTTP(S) URLs.
+              const url = safeWebUrl(raw);
+              if (!url) return [];
+              return [externalLink(raw, url)];
+            });
+            if (items.length) {
+              const line = element("p", "cv-social");
+              appendWithSeparators(line, items);
+              head.appendChild(line);
+            }
+          }
+          index += 1;
+        }
+        if (head.childNodes.length) dom.resumeDocument.appendChild(head);
+      }
 
-        const settings = data.layout;
-        resumeDocument.style.setProperty("--cv-font-size", `${settings.fontSize}pt`);
-        resumeDocument.style.setProperty("--cv-spacing", settings.spacing);
-        a4Sheet.style.paddingTop = `${settings.topMargin}mm`;
-        const p = data.personal;
+      function renderObjective() {
+        const p = state.resumeData.personal;
+        if (!p.objective.trim()) return;
+        const section = createSection("Objective");
+        section.appendChild(element("p", "cv-objective", p.objective));
+      }
 
-        function renderPersonal() {
-          const order = orderedFields("personal");
-          const contactKeys = new Set(["email", "phone", "location"]);
-          const socialKeys = new Set(["linkedin", "github"]);
-          const head = element("header", "cv-head");
+      function renderSkills() {
+        const visible = state.resumeData.skills.filter(skill => skill.label.trim() || skill.value.trim());
+        if (!visible.length) return;
+        const section = createSection("Technical Skills");
+        const list = element("div", "cv-skill-list");
+        visible.forEach(skill => {
+          const row = element("div", "cv-skill");
+          orderedFields("skills", skill).forEach(key => {
+            if (key === "label" && skill.label.trim()) {
+              if (row.childNodes.length) row.appendChild(document.createTextNode(" "));
+              row.appendChild(element("strong", "", `${skill.label.replace(/:\s*$/, "")}:`));
+            }
+            if (key === "value" && skill.value.trim()) {
+              if (row.childNodes.length) row.appendChild(document.createTextNode(" "));
+              row.appendChild(document.createTextNode(skill.value));
+            }
+          });
+          list.appendChild(row);
+        });
+        section.appendChild(list);
+      }
+
+      function renderExperience() {
+        const visible = state.resumeData.experience.filter(job => job.role.trim() || job.company.trim() || job.dates.trim() || bulletLines(job.bullets).length);
+        if (!visible.length) return;
+        const section = createSection("Work Experience");
+        visible.forEach(job => {
+          const block = element("div", "cv-experience");
+          const order = orderedFields("experience", job);
           let index = 0;
           while (index < order.length) {
             const key = order[index];
-            if (key === "name" && p.name.trim()) head.appendChild(element("h1", "cv-name", p.name));
-            else if (key === "title" && p.title.trim()) head.appendChild(element("p", "cv-job-title", p.title));
-            else if (contactKeys.has(key)) {
-              const items = [];
-              while (index < order.length && contactKeys.has(order[index])) {
-                const contact = order[index];
-                if (contact === "email" && p.email.trim()) {
-                  const mail = element("a", "", p.email);
-                  mail.href = `mailto:${encodeURIComponent(p.email.trim())}`;
-                  items.push(mail);
-                } else if (contact === "phone" && p.phone.trim()) items.push(element("span", "", p.phone));
-                else if (contact === "location" && p.location.trim()) items.push(element("span", "", p.location));
+            if (key === "role" || key === "dates") {
+              const top = element("div", "cv-experience-top");
+              while (index < order.length && (order[index] === "role" || order[index] === "dates")) {
+                const topKey = order[index];
+                if (topKey === "role" && job.role.trim()) top.appendChild(element("strong", "", job.role));
+                if (topKey === "dates" && job.dates.trim()) top.appendChild(element("span", "cv-dates", job.dates));
                 index += 1;
               }
-              if (items.length) {
-                const line = element("p", "cv-contact");
-                appendWithSeparators(line, items);
-                head.appendChild(line);
-              }
-              continue;
-            } else if (socialKeys.has(key)) {
-              const items = [];
-              while (index < order.length && socialKeys.has(order[index])) {
-                const social = order[index];
-                if (social === "linkedin" && p.linkedinLabel.trim()) items.push(externalLink(p.linkedinLabel, p.linkedinUrl));
-                else if (social === "github" && p.githubLabel.trim()) items.push(externalLink(p.githubLabel, p.githubUrl));
-                index += 1;
-              }
-              if (items.length) {
-                const line = element("p", "cv-social");
-                appendWithSeparators(line, items);
-                head.appendChild(line);
-              }
+              if (top.childNodes.length) block.appendChild(top);
               continue;
             }
+            if (key === "company" && job.company.trim()) block.appendChild(element("div", "cv-experience-company", job.company));
+            if (key === "bullets") appendBulletList(block, job.bullets);
             index += 1;
           }
-          if (head.childNodes.length) resumeDocument.appendChild(head);
-        }
+          section.appendChild(block);
+        });
+      }
 
-        function renderObjective() {
-          if (!p.objective.trim()) return;
-          const section = createSection("Objective");
-          section.appendChild(element("p", "cv-objective", p.objective));
-        }
-
-        function renderSkills() {
-          const visible = data.skills.filter(skill => skill.label.trim() || skill.value.trim());
-          if (!visible.length) return;
-          const section = createSection("Technical Skills");
-          const list = element("div", "cv-skill-list");
-          visible.forEach(skill => {
-            const row = element("div", "cv-skill");
-            orderedFields("skills", skill).forEach(key => {
-              if (key === "label" && skill.label.trim()) {
-                if (row.childNodes.length) row.appendChild(document.createTextNode(" "));
-                row.appendChild(element("strong", "", `${skill.label.replace(/:\s*$/, "")}:`));
-              }
-              if (key === "value" && skill.value.trim()) {
-                if (row.childNodes.length) row.appendChild(document.createTextNode(" "));
-                row.appendChild(document.createTextNode(skill.value));
-              }
-            });
-            list.appendChild(row);
-          });
-          section.appendChild(list);
-        }
-
-        function renderExperience() {
-          const visible = data.experience.filter(job => job.role.trim() || job.company.trim() || job.dates.trim() || bulletLines(job.bullets).length);
-          if (!visible.length) return;
-          const section = createSection("Work Experience");
-          visible.forEach(job => {
-            const block = element("div", "cv-experience");
-            const order = orderedFields("experience", job);
-            let index = 0;
-            while (index < order.length) {
-              const key = order[index];
-              if (key === "role" || key === "dates") {
-                const top = element("div", "cv-experience-top");
-                while (index < order.length && (order[index] === "role" || order[index] === "dates")) {
-                  const topKey = order[index];
-                  if (topKey === "role" && job.role.trim()) top.appendChild(element("strong", "", job.role));
-                  if (topKey === "dates" && job.dates.trim()) top.appendChild(element("span", "cv-dates", job.dates));
-                  index += 1;
-                }
-                if (top.childNodes.length) block.appendChild(top);
-                continue;
-              }
-              if (key === "company" && job.company.trim()) block.appendChild(element("div", "cv-experience-company", job.company));
-              if (key === "bullets") appendBulletList(block, job.bullets);
-              index += 1;
-            }
-            section.appendChild(block);
-          });
-        }
-
-        function renderProjects() {
-          const visible = data.projects.filter(project => project.name.trim() || project.stack.trim() || project.github.trim() || project.live.trim() || bulletLines(project.bullets).length);
-          if (!visible.length) return;
-          const section = createSection("Projects");
-          const topKeys = new Set(["name", "stack", "github", "live"]);
-          visible.forEach(project => {
-            const block = element("div", "cv-project");
-            const order = orderedFields("projects", project);
-            let index = 0;
-            while (index < order.length) {
-              const key = order[index];
-              if (topKeys.has(key)) {
-                const top = element("div", "cv-project-top");
-                let currentDetails = null;
-                let currentLinks = null;
-                while (index < order.length && topKeys.has(order[index])) {
-                  const topKey = order[index];
-                  if (topKey === "name" || topKey === "stack") {
-                    currentLinks = null;
-                    if (!currentDetails) {
-                      currentDetails = element("div", "cv-project-details");
-                      top.appendChild(currentDetails);
-                    }
-                    const value = project[topKey].trim();
-                    if (value) {
-                      if (currentDetails.childNodes.length) currentDetails.appendChild(document.createTextNode(" | "));
-                      currentDetails.appendChild(element("span", topKey === "name" ? "cv-project-name" : "", project[topKey]));
-                    }
-                  } else {
-                    currentDetails = null;
-                    if (!currentLinks) {
-                      currentLinks = element("div", "cv-project-links");
-                      top.appendChild(currentLinks);
-                    }
-                    const url = project[topKey].trim();
-                    if (url) {
-                      if (currentLinks.childNodes.length) currentLinks.appendChild(element("span", "cv-separator", "|"));
-                      currentLinks.appendChild(externalLink(topKey === "github" ? "GitHub" : "Live", url));
-                    }
+      function renderProjects() {
+        const visible = state.resumeData.projects.filter(project => project.name.trim() || project.stack.trim() || project.github.trim() || project.live.trim() || bulletLines(project.bullets).length);
+        if (!visible.length) return;
+        const section = createSection("Projects");
+        const topKeys = new Set(["name", "stack", "github", "live"]);
+        visible.forEach(project => {
+          const block = element("div", "cv-project");
+          const order = orderedFields("projects", project);
+          let index = 0;
+          while (index < order.length) {
+            const key = order[index];
+            if (topKeys.has(key)) {
+              const top = element("div", "cv-project-top");
+              let currentDetails = null;
+              let currentLinks = null;
+              while (index < order.length && topKeys.has(order[index])) {
+                const topKey = order[index];
+                if (topKey === "name" || topKey === "stack") {
+                  currentLinks = null;
+                  if (!currentDetails) {
+                    currentDetails = element("div", "cv-project-details");
+                    top.appendChild(currentDetails);
                   }
-                  index += 1;
+                  const value = project[topKey].trim();
+                  if (value) {
+                    if (currentDetails.childNodes.length) currentDetails.appendChild(document.createTextNode(" | "));
+                    currentDetails.appendChild(element("span", topKey === "name" ? "cv-project-name" : "", project[topKey]));
+                  }
+                } else {
+                  currentDetails = null;
+                  if (!currentLinks) {
+                    currentLinks = element("div", "cv-project-links");
+                    top.appendChild(currentLinks);
+                  }
+                  const url = project[topKey].trim();
+                  if (url) {
+                    if (currentLinks.childNodes.length) currentLinks.appendChild(element("span", "cv-separator", "|"));
+                    currentLinks.appendChild(externalLink(topKey === "github" ? "GitHub" : "Live", url));
+                  }
                 }
-                Array.from(top.children).forEach(child => {
-                  if (!child.childNodes.length) child.remove();
-                });
-                if (top.childNodes.length) block.appendChild(top);
-                continue;
+                index += 1;
               }
-              if (key === "bullets") appendBulletList(block, project.bullets);
-              index += 1;
+              Array.from(top.children).forEach(child => {
+                if (!child.childNodes.length) child.remove();
+              });
+              if (top.childNodes.length) block.appendChild(top);
+              continue;
             }
-            section.appendChild(block);
-          });
-        }
-
-        function renderAwards() {
-          const visibleAwards = data.awards.filter(award => award.text.trim());
-          const visibleLinks = data.awardLinks.filter(link => link.label.trim());
-          if (!visibleAwards.length && !visibleLinks.length) return;
-          const section = createSection("Awards and Achievements");
-          const list = element("ul", "cv-awards");
-          visibleAwards.forEach(award => list.appendChild(element("li", "", award.text)));
-          if (visibleLinks.length) {
-            const item = element("li");
-            const links = visibleLinks.map(link => externalLink(link.label, link.url));
-            appendWithSeparators(item, links);
-            list.appendChild(item);
+            if (key === "bullets") appendBulletList(block, project.bullets);
+            index += 1;
           }
-          section.appendChild(list);
-        }
+          section.appendChild(block);
+        });
+      }
 
-        function renderEducation() {
-          const visible = data.education.filter(school => school.degree.trim() || school.school.trim() || school.dates.trim());
-          if (!visible.length) return;
-          const section = createSection("Education");
-          visible.forEach(school => {
-            const block = element("div", "cv-education");
-            const order = orderedFields("education", school);
-            let index = 0;
-            while (index < order.length) {
-              const key = order[index];
-              if (key === "degree" || key === "dates") {
-                const top = element("div", "cv-education-top");
-                while (index < order.length && (order[index] === "degree" || order[index] === "dates")) {
-                  const topKey = order[index];
-                  if (topKey === "degree" && school.degree.trim()) top.appendChild(element("span", "cv-education-degree", school.degree));
-                  if (topKey === "dates" && school.dates.trim()) top.appendChild(element("span", "cv-dates", school.dates));
-                  index += 1;
-                }
-                if (top.childNodes.length) block.appendChild(top);
-                continue;
-              }
-              if (key === "school" && school.school.trim()) block.appendChild(element("div", "cv-education-school", school.school));
-              index += 1;
+      function renderAdditionalSection(section) {
+        if (!section.title.trim()) return;
+        const items = section.items.filter(item => item.label.trim() || item.description.trim() || safeWebUrl(item.url));
+        if (!items.length) return;
+        const container = createSection(section.title.trim());
+        const list = element(section.format === "inline" ? "div" : "ul", section.format === "inline" ? "cv-languages" : "cv-interests");
+        const rows = items.map(item => {
+          const row = element(section.format === "inline" ? "span" : "li");
+          const label = item.label.trim(), description = item.description.trim(), url = safeWebUrl(item.url);
+          // Keep the full entered URL visible. In bullet mode it gets a
+          // separate line; inline mode retains its compact pipe-separated flow.
+          if (label) row.appendChild(element("strong", "", label.replace(/:\s*$/, "") + (description ? ":" : "")));
+          if (description) row.appendChild(document.createTextNode((label ? " " : "") + description));
+          if (url) {
+            const hasText = row.childNodes.length > 0;
+            const link = externalLink(item.url.trim(), url);
+            if (section.format === "inline") {
+              if (hasText) row.appendChild(document.createTextNode(" — "));
+              link.classList.add("cv-additional-inline-link");
+            } else if (hasText) {
+              link.classList.add("cv-additional-link");
             }
-            section.appendChild(block);
-          });
-        }
+            row.appendChild(link);
+          }
+          return row;
+        });
+        if (section.format === "inline") appendWithSeparators(list, rows);
+        else rows.forEach(row => list.appendChild(row));
+        container.appendChild(list);
+      }
 
-        function renderLanguages() {
-          if (!data.languages.trim()) return;
-          const section = createSection("Language");
-          section.appendChild(element("div", "cv-languages", data.languages));
-        }
+      function renderEducation() {
+        const visible = state.resumeData.education.filter(school => school.degree.trim() || school.school.trim() || school.dates.trim());
+        if (!visible.length) return;
+        const section = createSection("Education");
+        visible.forEach(school => {
+          const block = element("div", "cv-education");
+          const order = orderedFields("education", school);
+          let index = 0;
+          while (index < order.length) {
+            const key = order[index];
+            if (key === "degree" || key === "dates") {
+              const top = element("div", "cv-education-top");
+              while (index < order.length && (order[index] === "degree" || order[index] === "dates")) {
+                const topKey = order[index];
+                if (topKey === "degree" && school.degree.trim()) top.appendChild(element("span", "cv-education-degree", school.degree));
+                if (topKey === "dates" && school.dates.trim()) top.appendChild(element("span", "cv-dates", school.dates));
+                index += 1;
+              }
+              if (top.childNodes.length) block.appendChild(top);
+              continue;
+            }
+            if (key === "school" && school.school.trim()) block.appendChild(element("div", "cv-education-school", school.school));
+            index += 1;
+          }
+          section.appendChild(block);
+        });
+      }
+
+
+
+      function renderResume() {
+        dom.resumeDocument.replaceChildren();
+
+        const settings = state.resumeData.layout;
+        dom.resumeDocument.style.setProperty("--cv-font-size", `${settings.fontSize}pt`);
+        dom.resumeDocument.style.setProperty("--cv-spacing", settings.spacing);
+        dom.a4Sheet.style.paddingTop = `${settings.topMargin}mm`;
+        const p = state.resumeData.personal;
 
         const sectionRenderers = {
           personal: renderPersonal,
@@ -1468,11 +1660,13 @@
           skills: renderSkills,
           experience: renderExperience,
           projects: renderProjects,
-          awards: renderAwards,
-          education: renderEducation,
-          languages: renderLanguages
+          education: renderEducation
         };
-        data.arrangement.sections.forEach(section => sectionRenderers[section]());
+        state.resumeData.arrangement.sections.forEach(id => {
+          const additional = additionalById(id);
+          if (additional) renderAdditionalSection(additional);
+          else if (Object.hasOwn(sectionRenderers, id)) sectionRenderers[id]();
+        });
 
         const filenameBase = p.name.trim().replace(/[^\p{L}\p{N} _-]/gu, "") || "Resume";
         document.title = `${filenameBase} - Resume`;
@@ -1483,7 +1677,7 @@
       }
 
       /* =================================================================
-         14. AUTOMATIC SINGLE-PAGE FIT + RESPONSIVE PREVIEW
+         15. AUTOMATIC SINGLE-PAGE FIT + RESPONSIVE PREVIEW
          A4 has a fixed 210x297mm canvas. We binary-search the largest
          content scale that will fit inside its printable inner rectangle.
          The content scaling stays active IN PRINT; the separate preview
@@ -1496,12 +1690,12 @@
       function fitResumeToA4() {
         // Reset before measuring: otherwise earlier edits can leave the
         // resume artificially small even when content has been deleted.
-        resumeDocument.style.setProperty("--resume-fit", "1");
+        dom.resumeDocument.style.setProperty("--resume-fit", "1");
 
         // Padding is excluded because the resume sits inside the sheet.
         // A ~3px safety reserve protects against rounding in print engines.
-        const sheetStyles = getComputedStyle(a4Sheet);
-        const innerHeight = a4Sheet.clientHeight
+        const sheetStyles = getComputedStyle(dom.a4Sheet);
+        const innerHeight = dom.a4Sheet.clientHeight
           - parseFloat(sheetStyles.paddingTop)
           - parseFloat(sheetStyles.paddingBottom) - 3;
         // Width is already guaranteed by width: calc(100% / fit), which
@@ -1510,8 +1704,8 @@
         // overflow from fractional-pixel rounding, so test height only.
         // A transform does not change scrollHeight, hence the multiplier.
         function fits(candidate) {
-          resumeDocument.style.setProperty("--resume-fit", String(candidate));
-          const height = resumeDocument.scrollHeight * candidate;
+          dom.resumeDocument.style.setProperty("--resume-fit", String(candidate));
+          const height = dom.resumeDocument.scrollHeight * candidate;
           return height <= innerHeight;
         }
 
@@ -1529,58 +1723,75 @@
           // Extra safety buffer for small browser/layout differences.
           fitted = low * 0.997;
         }
-        resumeDocument.style.setProperty("--resume-fit", String(fitted));
+        dom.resumeDocument.style.setProperty("--resume-fit", String(fitted));
 
         // Give a useful, honest warning rather than silently printing tiny
         // text. We still keep EVERYTHING and never discard resume entries.
         const percentage = Math.round(fitted * 100);
         if (fitted < 0.85) {
-          fitStatus.textContent = `One A4 page (${percentage}% size) — very small text; shorten content for readability.`;
-          fitStatus.classList.add("warning");
+          dom.fitStatus.textContent = `One A4 page (${percentage}% size) — very small text; shorten content for readability.`;
+          dom.fitStatus.classList.add("warning");
         } else if (fitted < 0.999) {
-          fitStatus.textContent = `Fits one A4 page automatically (${percentage}% size).`;
-          fitStatus.classList.remove("warning");
+          dom.fitStatus.textContent = `Fits one A4 page automatically (${percentage}% size).`;
+          dom.fitStatus.classList.remove("warning");
         } else {
-          fitStatus.textContent = "Fits one A4 page at full size.";
-          fitStatus.classList.remove("warning");
+          dom.fitStatus.textContent = "Fits one A4 page at full size.";
+          dom.fitStatus.classList.remove("warning");
         }
         return fitted;
       }
 
       function scalePreview() {
         // CSS millimeters convert to pixels via the browser's standard DPI.
-        const originalWidth = a4Sheet.offsetWidth;
-        const originalHeight = a4Sheet.offsetHeight;
+        const originalWidth = dom.a4Sheet.offsetWidth;
+        const originalHeight = dom.a4Sheet.offsetHeight;
         if (!originalWidth) return;
 
         // This ONLY scales the visual page to fit the right-hand preview pane.
-        const usableWidth = Math.max(200, previewScroll.clientWidth - 46);
+        const usableWidth = Math.max(200, dom.previewScroll.clientWidth - 46);
         const zoom = Math.min(1, usableWidth / originalWidth);
-        a4Sheet.style.transform = `scale(${zoom})`;
+        dom.a4Sheet.style.transform = `scale(${zoom})`;
 
         // A transformed element still occupies its unscaled flow rectangle,
         // so the holder is sized to its VISIBLE page dimensions.
-        pageSizeHolder.style.width = `${Math.ceil(originalWidth * zoom)}px`;
-        pageSizeHolder.style.height = `${Math.ceil(originalHeight * zoom)}px`;
+        dom.pageSizeHolder.style.width = `${Math.ceil(originalWidth * zoom)}px`;
+        dom.pageSizeHolder.style.height = `${Math.ceil(originalHeight * zoom)}px`;
       }
 
       /* =================================================================
-         15. EDITOR EVENT HANDLING
+         16. EDITOR EVENT HANDLING
          Event delegation allows newly added list cards to work immediately.
          ================================================================= */
 
       // Update state when typing in any field, then repaint/save the resume.
       function updateFromControl(control) {
+        if (control.dataset.additionalId) {
+          const section = additionalById(control.dataset.additionalId);
+          const key = control.dataset.additionalField;
+          if (!section) return;
+          if (control.dataset.itemIndex !== undefined) {
+            const item = section.items[Number(control.dataset.itemIndex)];
+            if (item && ADDITIONAL_ITEM_FIELDS.includes(key)) item[key] = control.value;
+          } else if (key === "title") {
+            section.title = control.value;
+            const heading = control.closest(".entry-card")?.querySelector(".entry-heading strong");
+            if (heading) heading.textContent = section.title || "Custom section";
+          }
+          else if (key === "format") section.format = control.value === "inline" ? "inline" : "bullets";
+          saveData();
+          renderResume();
+          return;
+        }
         const key = control.dataset.field;
         if (!key) return;
         if (control.dataset.list) {
-          const list = data[control.dataset.list];
+          const list = state.resumeData[control.dataset.list];
           const entry = list && list[Number(control.dataset.index)];
           if (entry && Object.prototype.hasOwnProperty.call(entry, key)) entry[key] = control.value;
         } else if (control.dataset.section === "root") {
-          if (key === "languages") data.languages = control.value;
-        } else if (data[control.dataset.section] && Object.prototype.hasOwnProperty.call(data[control.dataset.section], key)) {
-          data[control.dataset.section][key] = control.value;
+          return; // Legacy root fields now migrate into additionalSections.
+        } else if (state.resumeData[control.dataset.section] && Object.prototype.hasOwnProperty.call(state.resumeData[control.dataset.section], key)) {
+          state.resumeData[control.dataset.section][key] = control.value;
         }
         saveData();
         renderResume();
@@ -1588,15 +1799,8 @@
 
       // Specify blank objects for the Add button in each repeatable section.
       function blankItem(listName) {
-        const templates = {
-          skills: { label: "", value: "" },
-          projects: { name: "", stack: "", github: "", live: "", bullets: "" },
-          experience: { role: "", company: "", dates: "", bullets: "" },
-          awards: { text: "" },
-          awardLinks: { label: "", url: "" },
-          education: { degree: "", school: "", dates: "" }
-        };
-        return templates[listName] ? { ...templates[listName] } : null;
+        const keys = LIST_FIELDS[listName];
+        return keys ? Object.fromEntries(keys.map(key => [key, ""])) : null;
       }
 
       // Rerender the form after structural edits (adding/removing cards).
@@ -1606,15 +1810,8 @@
         saveData();
       }
 
-      // Input and change cover typing, pasting, select menus, and textareas.
-      editorFields.addEventListener("input", event => updateFromControl(event.target));
-      editorFields.addEventListener("change", event => updateFromControl(event.target));
-
-      let draggedItem = null;
-      let dropAfter = false;
-
       function clearDragIndicators() {
-        editorFields.querySelectorAll(".dragging, .drop-before, .drop-after").forEach(node => {
+        dom.editorFields.querySelectorAll(".dragging, .drop-before, .drop-after").forEach(node => {
           node.classList.remove("dragging", "drop-before", "drop-after");
         });
       }
@@ -1643,10 +1840,13 @@
         const collection = source.dataset.reorderCollection;
         let changed = false;
         if (kind === "section") {
-          const items = data.arrangement.sections;
+          const items = state.resumeData.arrangement.sections;
           changed = moveArrayItem(items, items.indexOf(source.dataset.reorderId), items.indexOf(target.dataset.reorderId), after);
+        } else if (kind === "additional-entry") {
+          const section = additionalById(collection);
+          if (section) changed = moveArrayItem(section.items, Number(source.dataset.reorderId), Number(target.dataset.reorderId), after);
         } else if (kind === "entry") {
-          const items = data[collection];
+          const items = state.resumeData[collection];
           const sourceIndex = Number(source.dataset.reorderId);
           const targetIndex = Number(target.dataset.reorderId);
           if (Array.isArray(items) && Number.isInteger(sourceIndex) && Number.isInteger(targetIndex)) {
@@ -1655,132 +1855,138 @@
         } else if (kind === "field") {
           const groupParts = source.dataset.reorderGroup.split(":");
           const entryIndex = groupParts.length === 3 ? Number(groupParts[2]) : null;
-          const entry = entryIndex !== null && Array.isArray(data[collection]) ? data[collection][entryIndex] : null;
-          if (entry && !Array.isArray(entry._fieldOrder)) entry._fieldOrder = [...data.arrangement.fields[collection]];
-          const items = entry ? entry._fieldOrder : data.arrangement.fields[collection];
+          const entry = entryIndex !== null && Array.isArray(state.resumeData[collection]) ? state.resumeData[collection][entryIndex] : null;
+          if (entry && !Array.isArray(entry._fieldOrder)) entry._fieldOrder = [...state.resumeData.arrangement.fields[collection]];
+          const items = entry ? entry._fieldOrder : state.resumeData.arrangement.fields[collection];
           if (Array.isArray(items)) {
             changed = moveArrayItem(items, items.indexOf(source.dataset.reorderId), items.indexOf(target.dataset.reorderId), after);
           }
         }
         if (!changed) return;
-        const scrollTop = editorScroller.scrollTop;
-        renderEditor();
-        renderResume();
-        saveData();
-        requestAnimationFrame(() => { editorScroller.scrollTop = scrollTop; });
+        const scrollTop = dom.editorScroller.scrollTop;
+        refreshAfterListChange();
+        requestAnimationFrame(() => { dom.editorScroller.scrollTop = scrollTop; });
       }
 
-      editorFields.addEventListener("dragstart", event => {
-        const handle = event.target.closest(".drag-handle");
-        if (!handle) {
-          event.preventDefault();
-          return;
-        }
-        draggedItem = handle.closest(".reorderable-item");
-        if (!draggedItem) return;
-        draggedItem.classList.add("dragging");
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", draggedItem.dataset.reorderId || "move");
-      });
+      // Register editor events once; re-rendering fields does not add listeners.
+      function bindEditorEvents() {
+        // Input and change cover typing, pasting, select menus, and textareas.
+        dom.editorFields.addEventListener("input", event => updateFromControl(event.target));
+        dom.editorFields.addEventListener("change", event => updateFromControl(event.target));
 
-      editorFields.addEventListener("dragover", event => {
-        if (!draggedItem) return;
-        const target = matchingReorderTarget(event.target, draggedItem);
-        if (!target || target === draggedItem) return;
-        event.preventDefault();
-        editorFields.querySelectorAll(".drop-before, .drop-after").forEach(node => node.classList.remove("drop-before", "drop-after"));
-        const bounds = target.getBoundingClientRect();
-        dropAfter = event.clientY >= bounds.top + bounds.height / 2;
-        target.classList.add(dropAfter ? "drop-after" : "drop-before");
-        event.dataTransfer.dropEffect = "move";
-      });
-
-      editorFields.addEventListener("drop", event => {
-        if (!draggedItem) return;
-        const source = draggedItem;
-        const target = matchingReorderTarget(event.target, source);
-        event.preventDefault();
-        clearDragIndicators();
-        draggedItem = null;
-        if (target && target !== source) applyReorder(source, target, dropAfter);
-      });
-
-      editorFields.addEventListener("dragend", () => {
-        clearDragIndicators();
-        draggedItem = null;
-      });
-
-      // Arrow keys on a focused handle provide the same reordering without a mouse.
-      editorFields.addEventListener("keydown", event => {
-        const handle = event.target.closest(".drag-handle");
-        if (!handle || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-        const source = handle.closest(".reorderable-item");
-        if (!source) return;
-        const candidates = Array.from(editorFields.querySelectorAll(".reorderable-item")).filter(item =>
-          item.dataset.reorderKind === source.dataset.reorderKind && item.dataset.reorderGroup === source.dataset.reorderGroup);
-        const index = candidates.indexOf(source);
-        const target = candidates[index + (event.key === "ArrowUp" ? -1 : 1)];
-        if (!target) return;
-        event.preventDefault();
-        applyReorder(source, target, event.key === "ArrowDown");
-      });
-
-      // Add/remove cards with a single delegated click handler.
-      editorFields.addEventListener("click", event => {
-        const add = event.target.closest("[data-add]");
-        const remove = event.target.closest("[data-remove]");
-        if (add) {
-          const listName = add.dataset.add;
-          const template = blankItem(listName);
-          if (!template || !Array.isArray(data[listName])) return;
-          data[listName].push(template);
-          refreshAfterListChange();
-          editorScroller.scrollTop = editorScroller.scrollHeight;
-        }
-        if (remove) {
-          const listName = remove.dataset.remove;
-          const index = Number(remove.dataset.index);
-          if (!Array.isArray(data[listName]) || !Number.isInteger(index)) return;
-          data[listName].splice(index, 1);
-          refreshAfterListChange();
-        }
-      });
-
-      // Tab switching changes only the form, not the content of the resume.
-      document.querySelectorAll("[data-tab]").forEach(button => {
-        button.addEventListener("click", () => {
-          activeTab = button.dataset.tab;
-          renderEditor();
-          editorScroller.scrollTop = 0;
+        dom.editorFields.addEventListener("dragstart", event => {
+          const handle = event.target.closest(".drag-handle");
+          if (!handle) {
+            event.preventDefault();
+            return;
+          }
+          state.draggedItem = handle.closest(".reorderable-item");
+          if (!state.draggedItem) return;
+          state.draggedItem.classList.add("dragging");
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", state.draggedItem.dataset.reorderId || "move");
         });
-      });
+
+        dom.editorFields.addEventListener("dragover", event => {
+          if (!state.draggedItem) return;
+          const target = matchingReorderTarget(event.target, state.draggedItem);
+          if (!target || target === state.draggedItem) return;
+          event.preventDefault();
+          dom.editorFields.querySelectorAll(".drop-before, .drop-after").forEach(node => node.classList.remove("drop-before", "drop-after"));
+          const bounds = target.getBoundingClientRect();
+          state.dropAfter = event.clientY >= bounds.top + bounds.height / 2;
+          target.classList.add(state.dropAfter ? "drop-after" : "drop-before");
+          event.dataTransfer.dropEffect = "move";
+        });
+
+        dom.editorFields.addEventListener("drop", event => {
+          if (!state.draggedItem) return;
+          const source = state.draggedItem;
+          const target = matchingReorderTarget(event.target, source);
+          event.preventDefault();
+          clearDragIndicators();
+          state.draggedItem = null;
+          if (target && target !== source) applyReorder(source, target, state.dropAfter);
+        });
+
+        dom.editorFields.addEventListener("dragend", () => {
+          clearDragIndicators();
+          state.draggedItem = null;
+        });
+
+        // Arrow keys on a focused handle provide the same reordering without a mouse.
+        dom.editorFields.addEventListener("keydown", event => {
+          const handle = event.target.closest(".drag-handle");
+          if (!handle || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+          const source = handle.closest(".reorderable-item");
+          if (!source) return;
+          const candidates = Array.from(dom.editorFields.querySelectorAll(".reorderable-item")).filter(item =>
+            item.dataset.reorderKind === source.dataset.reorderKind && item.dataset.reorderGroup === source.dataset.reorderGroup);
+          const index = candidates.indexOf(source);
+          const target = candidates[index + (event.key === "ArrowUp" ? -1 : 1)];
+          if (!target) return;
+          event.preventDefault();
+          applyReorder(source, target, event.key === "ArrowDown");
+        });
+
+        // Add/remove cards with a single delegated click handler.
+        dom.editorFields.addEventListener("click", event => {
+          const action = event.target.closest("[data-add-additional], [data-delete-additional], [data-add-additional-item], [data-delete-additional-item], [data-interest-examples]");
+          if (action) {
+            const d = action.dataset;
+            if (d.addAdditional !== undefined) addAdditionalSection(document.getElementById("additionalTemplate").value);
+            else if (d.deleteAdditional !== undefined) {
+              if (!window.confirm("Remove this section and all its entries?")) return;
+              state.resumeData.additionalSections = state.resumeData.additionalSections.filter(section => section.id !== d.deleteAdditional);
+              state.resumeData.arrangement.sections = state.resumeData.arrangement.sections.filter(id => id !== d.deleteAdditional);
+            } else {
+              const section = additionalById(d.addAdditionalItem ?? d.deleteAdditionalItem ?? d.interestExamples);
+              if (!section) return;
+              if (d.addAdditionalItem !== undefined) section.items.push(newAdditionalItem());
+              else if (d.deleteAdditionalItem !== undefined) section.items.splice(Number(d.index), 1);
+              else section.items.push(...INTEREST_EXAMPLES.filter(item => !section.items.some(existing => existing.label.trim().toLowerCase() === item.label.toLowerCase())).map(item => ({ ...item })));
+            }
+            refreshAfterListChange();
+            return;
+          }
+
+          const add = event.target.closest("[data-add]");
+          const remove = event.target.closest("[data-remove]");
+          if (add) {
+            const listName = add.dataset.add;
+            const template = blankItem(listName);
+            if (!template || !Array.isArray(state.resumeData[listName])) return;
+            state.resumeData[listName].push(template);
+            refreshAfterListChange();
+            dom.editorScroller.scrollTop = dom.editorScroller.scrollHeight;
+          }
+          if (remove) {
+            const listName = remove.dataset.remove;
+            const index = Number(remove.dataset.index);
+            if (!Array.isArray(state.resumeData[listName]) || !Number.isInteger(index)) return;
+            state.resumeData[listName].splice(index, 1);
+            refreshAfterListChange();
+          }
+        });
+
+        // Tab switching changes only the form, not the content of the resume.
+        document.querySelectorAll("[data-tab]").forEach(button => {
+          button.addEventListener("click", () => {
+            state.activeTab = button.dataset.tab;
+            renderEditor();
+            dom.editorScroller.scrollTop = 0;
+          });
+        });
+
+      }
 
       /* =================================================================
-         16. BACKUP, RESTORE, RESET, AND PRINT BUTTONS
+         17. BACKUP, RESTORE, RESET, AND PRINT BUTTONS
          Only browser-native APIs are used (Blob, File, JSON, print).
          ================================================================= */
 
-      // Download an editable JSON backup rather than a static screenshot.
-      document.getElementById("exportButton").addEventListener("click", () => {
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-        const objectURL = URL.createObjectURL(blob);
-        const temporaryLink = document.createElement("a");
-        temporaryLink.href = objectURL;
-        temporaryLink.download = "resume-data.json";
-        document.body.appendChild(temporaryLink);
-        temporaryLink.click();
-        temporaryLink.remove();
-        setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
-        showToast("Resume backup downloaded.");
-      });
-
-      const importInput = document.getElementById("importInput");
-      const importDialog = document.getElementById("importDialog");
-      const importJsonText = document.getElementById("importJsonText");
-      const importError = document.getElementById("importError");
-
       function setImportError(message = "") {
-        importError.textContent = message;
+        dom.importError.textContent = message;
       }
 
       function parseImportText(rawText) {
@@ -1798,91 +2004,113 @@
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !parsed.personal) {
           throw new Error("This does not appear to be exported resume data.");
         }
-        data = normalizeData(parsed);
-        renderEditor();
-        renderResume();
-        saveData();
-        importJsonText.value = "";
+        state.resumeData = normalizeData(parsed);
+        refreshAfterListChange();
+        dom.importJsonText.value = "";
         setImportError();
-        importDialog.close();
+        dom.importDialog.close();
         showToast("Resume data imported successfully.");
       }
 
-      document.getElementById("importButton").addEventListener("click", () => {
-        setImportError();
-        importDialog.showModal();
-        requestAnimationFrame(() => importJsonText.focus());
-      });
-      document.getElementById("chooseImportFile").addEventListener("click", () => importInput.click());
-      document.getElementById("closeImportDialog").addEventListener("click", () => importDialog.close());
-      document.getElementById("cancelImportDialog").addEventListener("click", () => importDialog.close());
-      document.getElementById("importJsonButton").addEventListener("click", () => {
-        try {
-          applyImportedData(parseImportText(importJsonText.value));
-        } catch (error) {
-          setImportError(error instanceof SyntaxError ? `Invalid JSON: ${error.message}` : error.message);
-          importJsonText.focus();
-        }
-      });
-      importJsonText.addEventListener("keydown", event => {
-        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-          event.preventDefault();
-          document.getElementById("importJsonButton").click();
-        }
-      });
-      importDialog.addEventListener("click", event => {
-        if (event.target === importDialog) importDialog.close();
-      });
+      // Register toolbar, import dialog and browser lifecycle events once.
+      function bindApplicationEvents() {
+        // Download an editable JSON backup rather than a static screenshot.
+        dom.exportButton.addEventListener("click", () => {
+          const blob = new Blob([JSON.stringify(state.resumeData, null, 2)], { type: "application/json" });
+          const objectURL = URL.createObjectURL(blob);
+          const temporaryLink = document.createElement("a");
+          temporaryLink.href = objectURL;
+          temporaryLink.download = "resume-data.json";
+          document.body.appendChild(temporaryLink);
+          temporaryLink.click();
+          temporaryLink.remove();
+          setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
+          showToast("Resume backup downloaded.");
+        });
 
-      // Read imported .json files directly in the user's browser.
-      importInput.addEventListener("change", async () => {
-        const file = importInput.files && importInput.files[0];
-        if (!file) return;
-        try {
-          applyImportedData(parseImportText(await file.text()));
-        } catch (error) {
-          setImportError(error instanceof SyntaxError
-            ? `The selected file contains invalid JSON: ${error.message}`
-            : error.message);
-          if (!importDialog.open) importDialog.showModal();
-        }
-        importInput.value = "";
-      });
+        dom.importButton.addEventListener("click", () => {
+          setImportError();
+          dom.importDialog.showModal();
+          requestAnimationFrame(() => dom.importJsonText.focus());
+        });
+        dom.chooseImportFile.addEventListener("click", () => dom.importInput.click());
+        dom.closeImportDialog.addEventListener("click", () => dom.importDialog.close());
+        dom.cancelImportDialog.addEventListener("click", () => dom.importDialog.close());
+        dom.importJsonButton.addEventListener("click", () => {
+          try {
+            applyImportedData(parseImportText(dom.importJsonText.value));
+          } catch (error) {
+            setImportError(error instanceof SyntaxError ? `Invalid JSON: ${error.message}` : error.message);
+            dom.importJsonText.focus();
+          }
+        });
+        dom.importJsonText.addEventListener("keydown", event => {
+          if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+            event.preventDefault();
+            dom.importJsonButton.click();
+          }
+        });
+        dom.importDialog.addEventListener("click", event => {
+          if (event.target === dom.importDialog) dom.importDialog.close();
+        });
 
-      // Require confirmation before replacing all current edits with sample data.
-      document.getElementById("resetButton").addEventListener("click", () => {
-        if (!window.confirm("Replace all current resume content with the reference sample?")) return;
-        data = clone(DEFAULT_DATA);
-        activeTab = "personal";
+        // Read imported .json files directly in the user's browser.
+        dom.importInput.addEventListener("change", async () => {
+          const file = dom.importInput.files && dom.importInput.files[0];
+          if (!file) return;
+          try {
+            applyImportedData(parseImportText(await file.text()));
+          } catch (error) {
+            setImportError(error instanceof SyntaxError
+              ? `The selected file contains invalid JSON: ${error.message}`
+              : error.message);
+            if (!dom.importDialog.open) dom.importDialog.showModal();
+          }
+          dom.importInput.value = "";
+        });
+
+        // Require confirmation before replacing all current edits with sample data.
+        dom.resetButton.addEventListener("click", () => {
+          if (!window.confirm("Replace all current resume content with the reference sample?")) return;
+          state.resumeData = normalizeData(DEFAULT_DATA);
+          state.activeTab = "personal";
+          renderEditor();
+          renderResume();
+          saveData();
+          showToast("Reference resume restored.");
+        });
+
+        // Fit synchronously immediately before showing the browser's printer.
+        // The print event also covers Ctrl+P / Cmd+P and the browser menu.
+        dom.printButton.addEventListener("click", () => {
+          fitResumeToA4();
+          window.print();
+        });
+        window.addEventListener("beforeprint", fitResumeToA4);
+        // Restore the correct on-screen preview after closing the print dialog.
+        window.addEventListener("afterprint", () => requestAnimationFrame(() => {
+          fitResumeToA4();
+          scalePreview();
+        }));
+
+        // Recalculate the preview scale when the application window changes size.
+        window.addEventListener("resize", () => requestAnimationFrame(scalePreview));
+
+      }
+
+      /* =================================================================
+         18. START THE APP
+         Both the form and the printable page are rendered on first load.
+         ================================================================= */
+      function initialize() {
+        bindEditorEvents();
+        bindApplicationEvents();
         renderEditor();
         renderResume();
         saveData();
-        showToast("Reference resume restored.");
-      });
+      }
 
-      // Fit synchronously immediately before showing the browser's printer.
-      // The print event also covers Ctrl+P / Cmd+P and the browser menu.
-      document.getElementById("printButton").addEventListener("click", () => {
-        fitResumeToA4();
-        window.print();
-      });
-      window.addEventListener("beforeprint", fitResumeToA4);
-      // Restore the correct on-screen preview after closing the print dialog.
-      window.addEventListener("afterprint", () => requestAnimationFrame(() => {
-        fitResumeToA4();
-        scalePreview();
-      }));
-
-      // Recalculate the preview scale when the application window changes size.
-      window.addEventListener("resize", () => requestAnimationFrame(scalePreview));
-
-      /* =================================================================
-         17. START THE APP
-         Both the form and the printable page are rendered on first load.
-         ================================================================= */
-      renderEditor();
-      renderResume();
-      saveData();
+      initialize();
     })();
   </script>
 </body>
