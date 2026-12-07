@@ -4,10 +4,10 @@ title: Resume
 permalink: /resume/
 ---
 
-[Download my resume (PDF)]({{ '/assets/resume/elton-murillo-resume.pdf' | relative_url }}){: download="elton-murillo-resume.pdf" }
+[Download my resume (PDF)]({{ '/assets/EltonMurillo.pdf' | relative_url }}){: download="EltonMurillo.pdf" }
 
 <iframe
-  src="{{ '/assets/resume/preview.html' | relative_url }}"
+  src="{{ '/assets/EltonMurillo.pdf' | relative_url }}"
   title="Elton Murillo resume preview"
   style="display:block;
          width:100%;
