@@ -9,6 +9,8 @@
     Open this file in a modern web browser, edit, and use Print / Save PDF.
   -->
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DjSdFwK/XstYWSw1dbo1erpRyKQVSeZxornsOsfG/zE='; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; manifest-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
   <title>A4 Resume Builder</title>
@@ -448,8 +450,8 @@
       /* Break even exceptionally long user-entered words before printing. */
       overflow-wrap: anywhere;
     }
-    .resume a { color: #0000ee; text-decoration: none; }
-    .resume a:hover { text-decoration: underline; }
+    .resume .cv-url-text { color: #0000ee; text-decoration: none; }
+    
     .resume .cv-contact a { color: #000; }
     .resume .cv-head { text-align: center; }
     .resume .cv-name {
@@ -617,7 +619,7 @@
         overflow: hidden !important;
       }
       .resume { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-      .resume a { color: #0000ee !important; }
+      .resume .cv-url-text { color: #0000ee !important; }
       .resume .cv-contact a { color: #000 !important; }
       .resume .cv-project, .resume .cv-experience, .resume .cv-education {
         break-inside: avoid;
@@ -627,7 +629,7 @@
   </style>
 </head>
 
-<body>
+<body spellcheck="false">
   <!-- The top actions never print. They manage browser-local data and printing. -->
   <header class="topbar">
     <div class="brand">
@@ -644,7 +646,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="save-status" id="saveStatus">Saved on this device</span>
+      <span class="save-status" id="saveStatus">Saved on this device · Offline only</span>
       <button type="button" class="button" id="exportButton">Export data</button>
       <button type="button" class="button" id="importButton">Import data</button>
       <button type="button" class="button danger" id="resetButton">Reset</button>
@@ -660,7 +662,7 @@
       <div class="editor-intro">
         <div class="eyebrow">Build your own resume</div>
         <h2>Make it yours.</h2>
-        <p>Start with your core details, then add optional sections. Use Arrange and Layout to finish. Every change appears in the preview instantly.</p>
+        <p>Start with your core details, then add optional sections. Use Arrange and Layout to finish. Every change appears in the preview instantly. URLs are displayed as text only; no external requests are made.</p>
       </div>
       <nav class="tabs" aria-label="Edit resume sections">
         <button type="button" class="tab active" data-tab="personal">Personal</button>
@@ -720,7 +722,7 @@
       <button type="button" class="button import-file-button" id="chooseImportFile">Choose JSON file</button>
       <div class="import-divider">or paste JSON</div>
       <label class="import-json-label" for="importJsonText">JSON text</label>
-      <textarea class="import-json-text" id="importJsonText" spellcheck="false" autocomplete="off" placeholder='Paste an exported object here, for example: {"personal":{"name":"Your Name"}, ...}'></textarea>
+      <textarea class="import-json-text" id="importJsonText" spellcheck="false" autocomplete="off" placeholder='Paste an exported object here, for example: {"personal":{"name":"Alice Liddell (Fictional)"}, ...}'></textarea>
       <p class="import-error" id="importError" role="alert" aria-live="polite"></p>
       <div class="import-dialog-actions">
         <button type="button" class="button" id="cancelImportDialog">Cancel</button>
@@ -732,7 +734,7 @@
   <script>
     /* =================================================================
        08. INITIAL DATA AND STORAGE SETTINGS
-       The sample text and real links come from the uploaded resume PDF.
+       All sample resume content and links are fictional demonstration data.
        Users can replace all the sample content; no data is sent online.
        ================================================================= */
     (function () {
@@ -749,68 +751,103 @@
          property names stable for existing backups. No external dependencies. */
 
       // Changing this key creates a separate locally saved version of the app.
-      const STORAGE_KEY = "reference_matched_a4_resume_v1";
+      const STORAGE_KEY = "wonderland_a4_resume_offline_v1";
 
-      // Default resume: a faithful, editable starting point for the supplied PDF.
+      // Default resume: an editable fictional Wonderland demonstration.
       const DEFAULT_DATA = {
         personal: {
-          name: "Elton Murillo",
-          title: "Software Engineer",
-          email: "eltonmurillo@proton.me",
-          phone: "+4153120534",
-          location: "San Francisco",
-          objective: "Looking to contribute skills and experience to further advancing bitcoin while gaining experience."
+          "name": "Alice Liddell (Fictional)",
+          "title": "Software Engineer",
+          "email": "alice@wonderland.example",
+          "phone": "+1 202-555-0142",
+          "location": "Wonderland",
+          "objective": "Curious software engineer building delightful tools for exploration, collaboration, and solving unusual problems."
         },
         websites: [
-          { label: "LinkedIn", url: "https://www.linkedin.com/in/eltonmurillo/" },
-          { label: "GitHub", url: "https://github.com/sirecmg" }
+          {
+            "label": "LinkedIn",
+            "url": "https://example.com/linkedin/alice"
+          },
+          {
+            "label": "GitHub",
+            "url": "https://example.com/github/alice"
+          }
         ],
         skills: [
-          { label: "Programming Languages", value: "JavaScript, C, C++, Python" },
-          { label: "Database Systems", value: "MongoDB" },
-          { label: "Web Technologies", value: "React.js, Next.js, Node.js, Express.js, Tailwind CSS" },
-          { label: "CI/CD", value: "Git/GitHub" },
-          { label: "Other Skills", value: "REST APIs" }
+          {
+            "label": "Programming Languages",
+            "value": "TypeScript, Python, Java"
+          },
+          {
+            "label": "Database Systems",
+            "value": "PostgreSQL, Redis"
+          },
+          {
+            "label": "Web Technologies",
+            "value": "React, FastAPI, CSS"
+          },
+          {
+            "label": "CI/CD",
+            "value": "Git, automated testing"
+          },
+          {
+            "label": "Other Skills",
+            "value": "Accessibility, REST APIs"
+          }
         ],
         projects: [
           {
-            name: "TestProject",
-            stack: "React, Firebase, Express JS, MongoDB, JWT",
-            github: "https://github.com/sirecmg/",
-            live: "https://helloworld/",
-            bullets: "Users can create, join, and manage local social events (e.g., cleanups, plantations)\nEvents can be filtered/searched by type or title; only future events are shown\nJWT-secured private routes with user dashboards for managing and tracking participation"
+            "name": "Rabbit Hole Navigator",
+            "stack": "React, TypeScript, PostgreSQL",
+            "github": "https://example.com/github/rabbit-hole",
+            "live": "https://rabbit-hole.example",
+            "bullets": "Built an interactive map of Wonderland landmarks.\nAdded searchable paths and saved destinations."
           },
           {
-            name: "ROOMMATE FINDER",
-            stack: "React, Firebase, Express JS, MongoDB",
-            github: "https://github.com/eltonmurillo",
-            live: "https://helloworld/",
-            bullets: "Secure authentication with Firebase (Email/Password and Google) and protected/private routes\nFull-featured roommate listings: users can add, update, delete, and manage their own posts\nSmart Like System: Users have to like others' posts to reveal contact info of the owner"
+            "name": "Mad Hatter Tea Planner",
+            "stack": "Python, FastAPI, SQLite",
+            "github": "https://example.com/github/tea-planner",
+            "live": "https://tea-party.example",
+            "bullets": "Created a scheduling tool for tea parties and guest lists.\nAdded reminders and conflict detection."
           }
         ],
-        // Empty work experience remains hidden until the user adds content.
-        experience: [],
-        interests: [],
-        awards: [
-          { text: "Solved 800+ Problems in different Online Judges" },
-          { text: "One-Star coder at Codechef (Max Rating - 1309)" },
-          { text: "Codeforces (Max Rating - 921)" }
+        experience: [
+          {
+            "role": "Junior Software Engineer",
+            "company": "White Rabbit Technologies",
+            "dates": "2024 – Present",
+            "bullets": "Developed scheduling tools with the White Rabbit.\nImproved accessibility of the team dashboard."
+          }
         ],
-        // The linked competitive-programming profiles appear as a fourth bullet.
+        interests: [
+          {
+            "label": "Creative coding",
+            "description": "Exploring interactive puzzles with the Cheshire Cat.",
+            "url": "https://example.com/wonderland/puzzles"
+          }
+        ],
+        awards: [
+          {
+            "text": "Wonderland Innovation Challenge — Best Demo"
+          },
+          {
+            "text": "Queen of Hearts Coding Contest — Finalist"
+          }
+        ],
         awardLinks: [
-          { label: "Codechef", url: "https://www.codechef.com/users/mdshakibsami" },
-          { label: "Codeforces", url: "https://codeforces.com/profile/mdshakibsami" },
-          { label: "StopStalk", url: "https://www.stopstalk.com/user/profile/mdshakibsami" },
-          { label: "LeetCode", url: "https://leetcode.com/u/7GZAnrv0L2/" }
+          {
+            "label": "Coding portfolio",
+            "url": "https://example.com/alice/challenges"
+          }
         ],
         education: [
           {
-            degree: "Bachelor of Science in Computer Science and Engineering",
-            school: "San Jose State University, San Jose California",
-            dates: "2023 – Present"
+            "degree": "Bachelor of Science in Computer Science",
+            "school": "Wonderland Academy of Curious Arts",
+            "dates": "2020 – 2024"
           }
         ],
-        languages: "English (Professional Proficiency) | Spanish (Intermediate)",
+        languages: "English (Fluent) | Wonderland Sign Language (Intermediate)",
         layout: { fontSize: "10.8", spacing: "1", topMargin: "4" },
         arrangement: {
           sections: ["personal", "objective", "skills", "experience", "projects", "awards", "interests", "education", "languages"],
@@ -839,10 +876,22 @@
       };
 
       const INTEREST_EXAMPLES = [
-        { label: "Competitive Programming", description: "Algorithmic problem-solving, data structures, and computational complexity.", url: "" },
-        { label: "Erlang/OTP Ecosystem", description: "Exploring open-source contribution opportunities in concurrent, distributed, and fault-tolerant systems.", url: "" },
-        { label: "Bitcoin Ecosystem", description: "Pursuing open-source contribution opportunities within the Bitcoin ecosystem, with an interest in decentralized systems and protocol development.", url: "" }
-      ];
+  {
+    "label": "Puzzle design",
+    "description": "Designing curious logic puzzles with the Cheshire Cat.",
+    "url": ""
+  },
+  {
+    "label": "Interactive maps",
+    "description": "Exploring accessible maps of Wonderland.",
+    "url": ""
+  },
+  {
+    "label": "Creative coding",
+    "description": "Building whimsical tools for the Mad Hatter.",
+    "url": ""
+  }
+];
 
       // Additional sections use one schema, regardless of their heading or template.
       // Stable IDs are shared with arrangement.sections so renaming never changes order.
@@ -1114,8 +1163,8 @@
       }
 
       function field(label, section, key, value, options = {}) {
-        const attrs = `data-section="${escapeHTML(section)}" data-field="${escapeHTML(key)}"`;
-        const placeholder = escapeHTML(options.placeholder || "");
+        const attrs = `autocomplete="off" data-section="${escapeHTML(section)}" data-field="${escapeHTML(key)}"`;
+        const placeholder = escapeHTML(options.placeholder || DEFAULT_DATA.personal[key] || "");
         const input = options.multiline
           ? `<textarea ${attrs} rows="${options.rows || 3}" placeholder="${placeholder}">${escapeHTML(value)}</textarea>`
           : `<input ${attrs} type="text" value="${escapeHTML(value)}" placeholder="${placeholder}">`;
@@ -1131,8 +1180,8 @@
       }
 
       function listField(label, listName, index, key, value, options = {}) {
-        const attrs = `data-list="${escapeHTML(listName)}" data-index="${index}" data-field="${escapeHTML(key)}"`;
-        const placeholder = escapeHTML(options.placeholder || "");
+        const attrs = `autocomplete="off" data-list="${escapeHTML(listName)}" data-index="${index}" data-field="${escapeHTML(key)}"`;
+        const placeholder = escapeHTML(options.placeholder || DEFAULT_DATA[listName]?.[0]?.[key] || "");
         const input = options.multiline
           ? `<textarea ${attrs} rows="${options.rows || 3}" placeholder="${placeholder}">${escapeHTML(value)}</textarea>`
           : `<input ${attrs} type="text" value="${escapeHTML(value)}" placeholder="${placeholder}">`;
@@ -1183,8 +1232,8 @@
       function personalTab() {
         const p = state.resumeData.personal;
         const renderers = {
-          name: () => field("Full name", "personal", "name", p.name, { placeholder: "Your full name", orderGroup: "personal" }),
-          title: () => field("Professional title", "personal", "title", p.title, { placeholder: "e.g. Frontend Web Developer", orderGroup: "personal" }),
+          name: () => field("Full name", "personal", "name", p.name, { placeholder: "Alice Liddell (Fictional)", orderGroup: "personal" }),
+          title: () => field("Professional title", "personal", "title", p.title, { placeholder: "Software Engineer", orderGroup: "personal" }),
           email: () => field("Email address", "personal", "email", p.email, { orderGroup: "personal" }),
           phone: () => field("Phone number", "personal", "phone", p.phone, { orderGroup: "personal" }),
           location: () => field("Location", "personal", "location", p.location, { orderGroup: "personal" }),
@@ -1193,11 +1242,11 @@
               <div class="entry-heading">
                 <div class="entry-heading-main website-heading">
                   ${dragHandle("website")}
-                  <input class="website-label" type="text" data-list="websites" data-index="${index}" data-field="label" id="website-label-${index}" aria-label="Website heading (editable)" placeholder="Website name" value="${escapeHTML(link.label)}">
+                  <input class="website-label" type="text" data-list="websites" data-index="${index}" data-field="label" id="website-label-${index}" aria-label="Website heading (editable)" placeholder="Portfolio" value="${escapeHTML(link.label)}">
                 </div>
                 <button type="button" class="button small danger" data-remove="websites" data-index="${index}" aria-label="Remove website ${index + 1}">Remove</button>
               </div>
-              <div class="field"><input type="text" inputmode="url" aria-label="Website URL" data-list="websites" data-index="${index}" data-field="url" value="${escapeHTML(link.url)}" placeholder="https://example.com"></div>
+              <div class="field"><input type="text" inputmode="url" aria-label="Website URL" data-list="websites" data-index="${index}" data-field="url" value="${escapeHTML(link.url)}" placeholder="https://example.com/alice"></div>
             </section>`).join("") + addButton("websites", "Add website"))
         };
         return editorHeading("Personal details", "Drag the handles to change the order used in the resume header.") +
@@ -1261,8 +1310,8 @@
         const input = (section, key, value, label, index = null) => {
           const attrs = `data-additional-id="${escapeHTML(section.id)}" data-additional-field="${key}"${index === null ? "" : ` data-item-index="${index}"`}`;
           const control = key === "description"
-            ? `<textarea ${attrs} rows="2" placeholder="Description or accomplishment">${escapeHTML(value)}</textarea>`
-            : `<input ${attrs} value="${escapeHTML(value)}" placeholder="${escapeHTML(key === "title" ? "e.g. Certifications" : key === "url" ? "https://example.com" : "Optional label")}">`;
+            ? `<textarea ${attrs} rows="2" placeholder="Built a curious interactive puzzle.">${escapeHTML(value)}</textarea>`
+            : `<input ${attrs} value="${escapeHTML(value)}" placeholder="${escapeHTML(key === "title" ? "e.g. Certifications" : key === "url" ? "https://example.com/alice" : "Wonderland Innovation Challenge")}">`;
           return `<label class="field"><span class="field-label">${label}</span>${control}</label>`;
         };
         let html = editorHeading("Additional sections", "Create any section, choose a template, and drag sections or entries to reorder them. Empty sections do not print.");
@@ -1384,15 +1433,10 @@
         });
       }
 
-      // Create either a safe clickable link or a plain label if URL is missing.
+      // Display URLs as inert text; never create external navigation links.
       function externalLink(label, rawURL) {
         const url = safeWebUrl(rawURL);
-        if (!url) return element("span", "", label);
-        const anchor = element("a", "", label);
-        anchor.href = url;
-        anchor.target = "_blank";
-        anchor.rel = "noopener noreferrer";
-        return anchor;
+        return element("span", url ? "cv-url-text" : "", label);
       }
 
       // Split a textarea into bullets; ignore empty lines or pasted bullet marks.
@@ -1438,9 +1482,7 @@
             while (index < order.length && contactKeys.has(order[index])) {
               const contact = order[index];
               if (contact === "email" && p.email.trim()) {
-                const mail = element("a", "", p.email);
-                mail.href = `mailto:${encodeURIComponent(p.email.trim())}`;
-                items.push(mail);
+                items.push(element("span", "", p.email));
               } else if (contact === "phone" && p.phone.trim()) items.push(element("span", "", p.phone));
               else if (contact === "location" && p.location.trim()) items.push(element("span", "", p.location));
               index += 1;
@@ -2071,13 +2113,13 @@
 
         // Require confirmation before replacing all current edits with sample data.
         dom.resetButton.addEventListener("click", () => {
-          if (!window.confirm("Replace all current resume content with the reference sample?")) return;
+          if (!window.confirm("Replace all current resume content with the fictional Wonderland sample?")) return;
           state.resumeData = normalizeData(DEFAULT_DATA);
           state.activeTab = "personal";
           renderEditor();
           renderResume();
           saveData();
-          showToast("Reference resume restored.");
+          showToast("Wonderland sample restored.");
         });
 
         // Fit synchronously immediately before showing the browser's printer.
