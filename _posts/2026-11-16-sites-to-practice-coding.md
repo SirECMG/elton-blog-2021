@@ -6,6 +6,17 @@ date:   2026-11-16 11:44:00 +0800
 tags: [ competitive-programming ]
 ---
 
+# Roadmap
+- Beginner
+  - [CSES](https://cses.fi/problemset/)
+    - for algorithmic thinking 
+  - [Leetcode](https://leetcode.com/problemset/)
+    - for data structures
+
+- Intermediate and Beyond
+  - [UVa](https://onlinejudge.org/index.php?option=com_onlinejudge&Itemid=8)
+  - [OpenKattis](https://open.kattis.com/problems)
+
 # Sites to Practice
 
 - [AtCoder](https://kenkoooo.com/atcoder/#/table/)
